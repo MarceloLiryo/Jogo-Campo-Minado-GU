@@ -2,7 +2,6 @@
 #include <stdlib.h>
 #include <stdbool.h>
 #include <time.h>
-#include <unistd.h>
 #include <raylib.h>
 
 typedef struct{
@@ -126,6 +125,7 @@ void SortearBombas(Celula **t, int linhas, int colunas, int difficulty) {
         case 2: bombas = (linhas * colunas) / 5; break;
         case 3: bombas = (linhas * colunas) / 4.7; break;
         case 4: bombas = (linhas * colunas) / 4.7; break;
+        default: return;
     }
 
     int x, y;
@@ -142,7 +142,7 @@ void SortearBombas(Celula **t, int linhas, int colunas, int difficulty) {
     
 }
 
-void SortearBombasBoss(Celula **t, int linhas, int colunas, int difficulty) {
+void SortearBombasBoss(Celula **t, int linhas, int colunas) {
 
     int bombas;
     int tamanhoAntigoL = 15;
@@ -324,11 +324,23 @@ int main(void) {
     int offsetY = 120;
     #define TAM_CELULA 30
 
+    // Os recursos e o salvamento ficam na pasta do executável.
+    if (!ChangeDirectory(GetApplicationDirectory())) {
+        TraceLog(LOG_WARNING, "Não foi possível abrir a pasta do executável");
+    }
+
     InitWindow(1000, 900, "Campo Minado - Raylib");
 
     InitAudioDevice();
-    Music stereoHearts = LoadMusicStream("Stereohearts.mp3");
-    SetMusicVolume(stereoHearts, 0.5f); // volume (0.0 a 1.0)
+    bool audioDisponivel = IsAudioDeviceReady();
+    Music stereoHearts = { 0 };
+    bool musicaDisponivel = false;
+
+    if (audioDisponivel) {
+        stereoHearts = LoadMusicStream("Stereohearts.mp3");
+        musicaDisponivel = IsMusicValid(stereoHearts);
+        if (musicaDisponivel) SetMusicVolume(stereoHearts, 0.5f);
+    }
 
     bool musicaTocando = false;
 
@@ -445,9 +457,6 @@ int main(void) {
                     cronometroAtivo = true; //precisa disso
                     tempoInicio = GetTime() - tempoDecorrido; //que parada foi essa aq
 
-                    PlayMusicStream(stereoHearts);
-                    musicaTocando = true;
-
                     carregouSave = true;
                     estado = JOGANDO;
                 }
@@ -478,10 +487,12 @@ int main(void) {
                 tempoAtual = 0;
                 cronometroAtivo = false;
 
+                estado = JOGANDO;
+            }
+
+            if (estado == JOGANDO && musicaDisponivel) {
                 PlayMusicStream(stereoHearts);
                 musicaTocando = true;
-
-                estado = JOGANDO;
             }
         }
 
@@ -494,13 +505,14 @@ int main(void) {
 
             carregouSave = false;
 
-            if (estado == JOGANDO && IsKeyPressed(KEY_S)) {
-            salvarJogo(tabuleiro, linhas, colunas, difficulty, tempoDecorrido, celulasAbertas, metaVitoria, hintLinha, hintColuna);
-            destruirTabuleiro(tabuleiro, linhas);
-            tabuleiro = NULL;
+            if (IsKeyPressed(KEY_S)) {
+                salvarJogo(tabuleiro, linhas, colunas, difficulty, tempoDecorrido, celulasAbertas, metaVitoria, hintLinha, hintColuna);
+                destruirTabuleiro(tabuleiro, linhas);
+                tabuleiro = NULL;
 
-            difficulty = 0; //SEM ISSO BUGA NA HORA DE CARREGAR
-            estado = MENU;
+                difficulty = 0;
+                estado = MENU;
+                continue;
             }
 
             //comeca o cronometro no primeiro clique
@@ -526,7 +538,7 @@ int main(void) {
 
                     if (tempoDecorrido >= 150.0 && (linhas == 15 && colunas == 15)) {
                         tabuleiro = expandirTabuleiro(tabuleiro, &linhas, &colunas, 5, 5);
-                        SortearBombasBoss(tabuleiro, linhas, colunas, difficulty);
+                        SortearBombasBoss(tabuleiro, linhas, colunas);
                         calcularVizinhosEscondidosBoss(tabuleiro, linhas, colunas);
 
                         metaVitoria = (linhas * colunas) - contarBombas(tabuleiro, linhas, colunas);
@@ -540,7 +552,7 @@ int main(void) {
                 }
             }
 
-            if (IsKeyPressed(KEY_M)) {
+            if (musicaDisponivel && IsKeyPressed(KEY_M)) {
                 if (musicaTocando) {
                     PauseMusicStream(stereoHearts);
                     musicaTocando = false;
@@ -557,7 +569,8 @@ int main(void) {
                 int colunaClicada = (mouse.x - offsetX) / TAM_CELULA;
                 int linhaClicada  = (mouse.y - offsetY) / TAM_CELULA;
 
-                if (linhaClicada >= 0 && linhaClicada < linhas &&
+                if (mouse.x >= offsetX && mouse.y >= offsetY &&
+                    linhaClicada >= 0 && linhaClicada < linhas &&
                     colunaClicada >= 0 && colunaClicada < colunas) {
 
                     if (tabuleiro[linhaClicada][colunaClicada].estaAberta == false) {
@@ -574,38 +587,23 @@ int main(void) {
                 int colunaClicada = (mouse.x - offsetX) / TAM_CELULA;
                 int linhaClicada  = (mouse.y - offsetY) / TAM_CELULA;
 
-                if (!tabuleiro[linhaClicada][colunaClicada].bandeira){
+                if (mouse.x >= offsetX && mouse.y >= offsetY &&
+                    linhaClicada >= 0 && linhaClicada < linhas &&
+                    colunaClicada >= 0 && colunaClicada < colunas) {
+                    Celula *celula = &tabuleiro[linhaClicada][colunaClicada];
 
-                    if (linhaClicada >= 0 && linhaClicada < linhas &&
-                        colunaClicada >= 0 && colunaClicada < colunas) {
+                    if (!celula->bandeira && !celula->estaAberta) {
+                        if (celula->bomba) {
+                            venceu = false;
+                            estado = FIM;
+                        } else {
+                            abrirCelulaRecursiva(linhaClicada, colunaClicada, tabuleiro, linhas, colunas, &celulasAbertas);
 
-                        // ABRE A CÉLULA
-                        //tabuleiro[linhaClicada][colunaClicada].estaAberta = true; // Acho que sera desnecessario? mentira vou usar para o fim do jogo
-                        //nao precisa mais disso aqui pq ja ta na funcao abrirCelulaRecursiva
-
-                        
-                        if (tabuleiro[linhaClicada][colunaClicada].estaAberta == false){
-                            
-                            if (tabuleiro[linhaClicada][colunaClicada].bomba == true) {
-                                // SE FOR BOMBA, FIM DE JOGO, GAME OVER, NAO SOBRARA NADA   
-                                venceu = false;
+                            if (celulasAbertas == metaVitoria) {
+                                venceu = true;
                                 estado = FIM;
-
-                            }
-                            else {
-
-                                abrirCelulaRecursiva(linhaClicada, colunaClicada, tabuleiro, linhas, colunas, &celulasAbertas);
-
-                                if (celulasAbertas == metaVitoria) {
-                                    venceu = true;
-                                    estado = FIM;
-                                }
-
                             }
                         }
-
-                        
-                        
                     }
                 }
             }
@@ -654,9 +652,9 @@ int main(void) {
             //DEBUG CELULAS ABERTAS TALVEZ DEIXAR NO JOGO
             DrawTextoComic(comicSans, TextFormat("Abertas: %d/%d", celulasAbertas, metaVitoria), 20, 60, 32, BLACK);
 
-            DrawTextoComic(comicSans,"Botao direito para abrir espaco, botao esquerdo para por bandeira", 20, 760, 30, DARKGRAY);
+            DrawTextoComic(comicSans,"Botao esquerdo para abrir, botao direito para por bandeira", 20, 760, 30, DARKGRAY);
             DrawTextoComic(comicSans,"Aperte S para salvar e voltar ao menu", 20, 800, 30, DARKBROWN);
-            DrawTextoComic(comicSans,"Aperte M para silenciar/desilenciar a musica", 20, 840, 30, DARKBROWN);
+            DrawTextoComic(comicSans, musicaDisponivel ? "Aperte M para pausar ou retomar a musica" : "Musica indisponivel", 20, 840, 30, DARKBROWN);
 
             for (int i = 0; i < linhas; i++) {
                 for (int j = 0; j < colunas; j++) {
@@ -747,8 +745,8 @@ int main(void) {
 
     if (tabuleiro != NULL) destruirTabuleiro(tabuleiro, linhas);
 
-    UnloadMusicStream(stereoHearts);
-    CloseAudioDevice();
+    if (musicaDisponivel) UnloadMusicStream(stereoHearts);
+    if (audioDisponivel) CloseAudioDevice();
 
     UnloadFont(comicSans);
     CloseWindow();

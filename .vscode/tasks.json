@@ -2,19 +2,29 @@
     "version": "2.0.0",
     "tasks": [
         {
-            "label": "Compilar arquivo atual (Raylib)",
-            "type": "shell",
+            "label": "Compilar Campo Minado",
+            "type": "process",
             "command": "gcc",
             "args": [
-                "${file}",
-                "-o", "${fileBasenameNoExtension}.exe",
-                "-I", "C:/raylib/include",
-                "-L", "C:/raylib/lib",
-                "-lraylib",
+                "-std=c11",
+                "-Wall",
+                "-Wextra",
+                "-O2",
+                "TRABALHO GRIMALDO/jogo.c",
+                "-o",
+                "jogo.exe",
+                "-I",
+                "${env:RAYLIB_DIR}/include",
+                "-L",
+                "${env:RAYLIB_DIR}/lib",
+                "-l:libraylib.a",
                 "-lopengl32",
                 "-lgdi32",
                 "-lwinmm"
             ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
             "group": {
                 "kind": "build",
                 "isDefault": true
@@ -22,11 +32,14 @@
             "problemMatcher": "$gcc"
         },
         {
-            "label": "Executar arquivo compilado",
-            "type": "shell",
-            "command": "${fileBasenameNoExtension}.exe",
-            "dependsOn": "Compilar arquivo atual (Raylib)",
-            "group": "none"
+            "label": "Executar Campo Minado",
+            "type": "process",
+            "command": "${workspaceFolder}/jogo.exe",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "dependsOn": "Compilar Campo Minado",
+            "problemMatcher": []
         }
     ]
 }
